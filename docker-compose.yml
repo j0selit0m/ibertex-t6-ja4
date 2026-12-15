@@ -1,0 +1,200 @@
+# Escenario Ibertex Logística · T6 Análisis de tráfico cifrado con JA4+
+# Topología basada en la Práctica 7:
+#   - Sede Central  : 192.168.50.0/24 (clientes legítimos + intruso en toma libre)
+#   - Delegación    : 192.168.70.0/24 (clientes delegación)
+#   - CPD / DMZ     : 192.168.20.0/24 (Apache HTTPS .10; en Ampliación: Caddy HTTP/3 .12)
+#   - Exterior sim. : 203.0.113.0/24  (Servidor HTTPS externo .10 con cert autofirmado)
+#
+# Firewall fw-ibertex (.254 en cada red):
+#   - Aplica reglas iptables de P7 (FORWARD DROP + PAT MASQUERADE hacia exterior)
+#   - Crea puerto espejo virtual `span0` (tc mirred) con todo el tráfico entre zonas.
+#   - En la fase de Ampliación, Zeek y Suricata se conectarán a `service:fw-ibertex`.
+
+services:
+  # =========================================================================
+  # Firewall perimetral de Ibertex + Puerto SPAN virtual (span0)
+  # =========================================================================
+  fw-ibertex:
+    build:
+      context: ./lab/fw
+    container_name: ibertex-fw
+    hostname: fw-ibertex
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.rp_filter=0
+      - net.ipv4.conf.default.rp_filter=0
+    volumes:
+      - ./pcaps:/pcaps
+      - ./output:/output
+    networks:
+      sede_central:
+        ipv4_address: 192.168.50.254
+      delegacion:
+        ipv4_address: 192.168.70.254
+      dmz_cpd:
+        ipv4_address: 192.168.20.254
+      internet_sim:
+        ipv4_address: 203.0.113.254
+    restart: unless-stopped
+
+  # =========================================================================
+  # CPD / DMZ Frontend (192.168.20.0/24) · Apache HTTPS (TLS 1.2 y TLS 1.3)
+  # =========================================================================
+  apache-tls:
+    build:
+      context: ./lab/servers/apache
+    container_name: ibertex-apache
+    hostname: web.ibertex.local
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=192.168.20.254
+    volumes:
+      - ./lab/pki/out/web.ibertex.local.crt:/etc/ssl/certs/ibertex-web.crt:ro
+      - ./lab/pki/out/web.ibertex.local.key:/etc/ssl/private/ibertex-web.key:ro
+    networks:
+      dmz_cpd:
+        ipv4_address: 192.168.20.10
+    depends_on:
+      - fw-ibertex
+    restart: unless-stopped
+
+  # =========================================================================
+  # Exterior simulado (203.0.113.0/24) · Servidor HTTPS con cert autofirmado
+  # =========================================================================
+  ext-https:
+    build:
+      context: ./lab/servers/ext-https
+    container_name: ibertex-ext-https
+    hostname: ext.untrusted.local
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=203.0.113.254
+    volumes:
+      - ./lab/pki/out/ext.untrusted.local.crt:/certs/server.crt:ro
+      - ./lab/pki/out/ext.untrusted.local.key:/certs/server.key:ro
+    networks:
+      internet_sim:
+        ipv4_address: 203.0.113.10
+    depends_on:
+      - fw-ibertex
+    restart: unless-stopped
+
+  # =========================================================================
+  # Sede Central (192.168.50.0/24) · Clientes legítimos + Intruso en toma libre
+  # =========================================================================
+  clients-sede:
+    build:
+      context: ./lab/clients
+    container_name: ibertex-clients-sede
+    hostname: sede-pc1
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=192.168.50.254
+      - REQUESTS_CA_BUNDLE=/usr/local/share/ca-certificates/ibertex-ca.crt
+      - SSL_CERT_FILE=/usr/local/share/ca-certificates/ibertex-ca.crt
+    extra_hosts:
+      - "web.ibertex.local:192.168.20.10"
+      - "sede1.ibertex.local:192.168.20.10"
+      - "h3.ibertex.local:192.168.20.12"
+      - "ext.untrusted.local:203.0.113.10"
+    volumes:
+      - ./lab/pki/out/ibertex-ca.crt:/usr/local/share/ca-certificates/ibertex-ca.crt:ro
+    networks:
+      sede_central:
+        ipv4_address: 192.168.50.10
+    depends_on:
+      - fw-ibertex
+      - apache-tls
+    restart: unless-stopped
+
+  intruso:
+    build:
+      context: ./lab/clients
+    container_name: ibertex-intruso
+    hostname: intruso-toma-libre
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      - GW_IP=192.168.50.254
+      - REQUESTS_CA_BUNDLE=/usr/local/share/ca-certificates/ibertex-ca.crt
+      - SSL_CERT_FILE=/usr/local/share/ca-certificates/ibertex-ca.crt
+    extra_hosts:
+      - "web.ibertex.local:192.168.20.10"
+      - "sede1.ibertex.local:192.168.20.10"
+      - "h3.ibertex.local:192.168.20.12"
+      - "ext.untrusted.local:203.0.113.10"
+    volumes:
+      - ./lab/pki/out/ibertex-ca.crt:/usr/local/share/ca-certificates/ibertex-ca.crt:ro
+      - ./pcaps:/pcaps:ro
+    networks:
+      sede_central:
+        ipv4_address: 192.168.50.99
+    depends_on:
+      - fw-ibertex
+      - ext-https
+    restart: unless-stopped
+
+  # =========================================================================
+  # Delegación (192.168.70.0/24) · Clientes de la delegación (Go, wget)
+  # =========================================================================
+  clients-deleg:
+    build:
+      context: ./lab/clients
+    container_name: ibertex-clients-deleg
+    hostname: deleg-pc1
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=192.168.70.254
+      - REQUESTS_CA_BUNDLE=/usr/local/share/ca-certificates/ibertex-ca.crt
+      - SSL_CERT_FILE=/usr/local/share/ca-certificates/ibertex-ca.crt
+    extra_hosts:
+      - "web.ibertex.local:192.168.20.10"
+      - "sede1.ibertex.local:192.168.20.10"
+      - "h3.ibertex.local:192.168.20.12"
+      - "ext.untrusted.local:203.0.113.10"
+    volumes:
+      - ./lab/pki/out/ibertex-ca.crt:/usr/local/share/ca-certificates/ibertex-ca.crt:ro
+    networks:
+      delegacion:
+        ipv4_address: 192.168.70.10
+    depends_on:
+      - fw-ibertex
+      - apache-tls
+    restart: unless-stopped
+
+# ===========================================================================
+# Redes aisladas de Ibertex (direccionamiento coherente con la Práctica 7)
+# ===========================================================================
+networks:
+  sede_central:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.50.0/24
+  delegacion:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.70.0/24
+  dmz_cpd:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.168.20.0/24
+  internet_sim:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24

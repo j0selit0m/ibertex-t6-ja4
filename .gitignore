@@ -1,0 +1,15 @@
+.vagrant/
+referencias/
+lab/pki/out/
+output/*
+!output/summary_report.md
+pcaps/legit/*.pcap
+pcaps/malware/*.pcap
+pcaps/malware/*.pcapng
+pcaps/ech_quic/*.pcap
+pcaps/ech_quic/*.pcapng
+pcaps/replay/
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
