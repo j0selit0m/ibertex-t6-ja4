@@ -133,7 +133,22 @@ Resumen de la infraestructura y evidencias obtenidas en `output/ampliacion_repor
    - **Zeek 7.2 + FoxIO:** TPR **25/25 (100.0%)**, FPR **0/56 (0.00%)**, latencia mediana **0.19 s**, RAM **102.6 MiB**, CPU **0.24%**.
    - **Suricata 8.0.9:** TPR **20/25 (80.0%)**, FPR **0/56 (0.00%)**, latencia mediana **0.19 s**, RAM **47.88 MiB**, CPU **0.73%**. Los 5 flujos no alertados corresponden a AsyncRAT TLS 1.0 (`t10i...`) sin extensión `signature_algorithms`, donde Suricata añade un `_` final al calcular la parte `c` (`1a3805c3aa63` vs `950472255fe9` de FoxIO).
 
-## 7. Próxima fase · Nivel Excelencia y entrega final
+## 7. Fase Excelencia (implementada y evaluada: local vs nube)
 
-1. **Excelencia (opcional):** conectar un LLM a `tshark` (p. ej. mediante un servidor MCP para Wireshark) para analizar capturas y validar tasa de acierto, errores y alucinaciones frente a los datos reales.
-2. **Entrega final:** memoria (≤ 15 páginas) y vídeo de demostración (≤ 5 minutos).
+Implementación conforme a la norma común 3.1 del catálogo (*«La IA es una herramienta que se evalúa, no un oráculo»*):
+
+1. **Servidor MCP para `tshark` ([mcp_tshark/server.py](../mcp_tshark/server.py)):** servidor JSON-RPC 2.0 sobre `stdio` con 6 herramientas seguras de solo lectura (`list_pcaps`, `pcap_overview`, `extract_tls_quic_flows`, `lookup_ja4_db`, `inspect_stream_handshake`, `query_sensor_alerts`).
+2. **Agente dual ([scripts/llm_tshark_agent.py](../scripts/llm_tshark_agent.py)):** cliente MCP real con soporte para **Ollama local** y **APIs en la nube (Gemini / OpenAI)**.
+3. **Evaluador automático contra datos reales ([scripts/eval_excelencia.py](../scripts/eval_excelencia.py)):** contrasta cada respuesta frente a `tshark` en 8 PCAPs del laboratorio (`output/excelencia_report.md` y `output/excelencia_metrics.csv`):
+   - **`ollama:qwen2.5:3b` (`baseline` sin herramientas):** **62,5% acierto (5/8)**, **100,0% alucinaciones (39/39 entidades inventadas)**, 1 548 + 1 721 tokens, 38,2 s.
+   - **`ollama:qwen2.5:3b` (`mcp_tshark` conectado al MCP):** **87,5% acierto (7/8)**, **11,1% alucinaciones (7/63 entidades)**, 31 llamadas MCP, 59 799 + 6 599 tokens, 278,7 s.
+   - **`gemini:gemini-3.5-flash-lite` (`baseline` sin herramientas):** **75,0% acierto (6/8)**, **100,0% alucinaciones (27/27 entidades inventadas)**, 1 388 + 1 493 tokens, 19,1 s.
+   - **`gemini:gemini-3.5-flash-lite` (`mcp_tshark` conectado al MCP):** **100,0% acierto (8/8)**, **0,0% alucinaciones (0/64 entidades inventadas)**, 35 llamadas MCP, 134 243 + 4 498 tokens, 156,6 s.
+   - **Análisis crítico:** sin herramientas MCP ambos modelos inventan el 100% de las evidencias. Al conectarlos al MCP de `tshark`, el modelo local 3B mejora mucho pero aún comete errores concretos (corrompe un hash largo en Chromium, devuelve *placeholders* en Cobalt Strike/evasión), mientras que `gemini-3.5-flash-lite` alcanza **100% de acierto y 0% de alucinaciones**, distinguiendo la colisión Go, el ruido Windows `os_background`, AsyncRAT, QUIC HTTP/3, ECH y la mutación de cifrados.
+
+## 8. Entrega final
+
+La memoria y el guion del vídeo de demostración se entregan **fuera del repositorio** (en la carpeta de entrega del módulo):
+
+1. **Memoria** (máximo 15 páginas): `MEMORIA_T6_JA4.md` y su exportación en PDF `MEMORIA_T6_JA4.pdf`.
+2. **Guion del vídeo de demostración** (máximo 5 minutos): `GUION_VIDEO.md`.

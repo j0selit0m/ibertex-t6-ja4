@@ -2,7 +2,7 @@
 
 Repositorio del Trabajo 6 del Módulo 2 (*Seguridad en Redes de Datos*, Máster de Seguridad TIC, Universidad de Sevilla).
 
-> **Estado actual:** Infraestructura Ibertex + **Nivel Mínimo completado y verificado** (`JA4`, `JA4S`, `JA4X`, curación de base de huellas y análisis de colisiones/estabilidad) + **Nivel Ampliación completado y verificado** (Zeek 7.2 + FoxIO JA4 y Suricata 8.0 sobre `span0`, reinyección segura con `tcpreplay`, Caddy HTTP/3 QUIC, ECH real en Go 1.24, prueba de evasión y métricas comparativas).  
+> **Estado actual:** Infraestructura Ibertex + **Nivel Mínimo completado y verificado** (`JA4`, `JA4S`, `JA4X`, curación de base de huellas y análisis de colisiones/estabilidad) + **Nivel Ampliación completado y verificado** (Zeek 7.2 + FoxIO JA4 y Suricata 8.0 sobre `span0`, reinyección segura con `tcpreplay`, Caddy HTTP/3 QUIC, ECH real en Go 1.24, prueba de evasión y métricas comparativas) + **Nivel Excelencia implementado y evaluado** (servidor MCP para `tshark`, agente dual Ollama/API nube y evaluador de acierto/error/alucinaciones).  
 > **Guía técnica detallada (arquitectura, explicación de cada archivo y resultados):** lee [docs/GUIA_PROYECTO.md](docs/GUIA_PROYECTO.md).
 
 ---
@@ -13,16 +13,17 @@ Repositorio del Trabajo 6 del Módulo 2 (*Seguridad en Redes de Datos*, Máster 
 Topic6/
 ├── Vagrantfile            # 1 comando (`vagrant up`): VM Ubuntu 24.04 (VirtualBox o VMware)
 ├── docker-compose.yml     # Escenario Ibertex aislado (4 redes P7 + nodos + Caddy H3 + ECH + Zeek + Suricata)
-├── Makefile               # Comandos rápidos (up, check-net, legit, extract, ech-quic, replay, eval, down)
+├── Makefile               # Comandos rápidos (up, check-net, legit, extract, ech-quic, replay, eval, excelencia, down)
 ├── README.md              # Esta guía rápida de despliegue
-├── docs/                  # GUIA_PROYECTO.md (y memoria/guion al final)
+├── docs/                  # GUIA_PROYECTO.md (guía técnica completa del proyecto)
 ├── referencias/           # PDFs del módulo (catálogo, P5, P6, P7 y resumen)
 ├── provision/             # Aprovisionamiento de la VM (Docker, tshark, tcpreplay)
 ├── lab/                   # PKI, firewall iptables+SPAN pre-NAT, servidores (Apache, Caddy H3, ECH), clientes y sensores (Zeek, Suricata)
-├── scripts/               # check_network.sh, generate_legit.sh, extract_ja4.py, gen_suricata_rules.py, generate_ech_quic.sh, replay_malware.sh, rewrite_pcap_ip.py, benchmark_sensors.py
+├── mcp_tshark/            # Servidor MCP JSON-RPC 2.0 sobre stdio conectado a tshark y ja4db.csv
+├── scripts/               # Scripts de red, tráfico, extracción JA4+, replay, benchmark y evaluación LLM
 ├── fingerprints/          # ja4db.csv (base de huellas curada)
 ├── pcaps/                 # legit/ (lab), malware/ (PCAPs públicos pasivos), ech_quic/, replay/
-└── output/                # summary_report.md, ampliacion_report.md, metrics_comparison.csv, logs Zeek/Suricata
+└── output/                # summary_report.md, ampliacion_report.md, excelencia_report.md, CSVs y logs
 ```
 
 ---
@@ -83,6 +84,12 @@ make ech-quic
 make replay
 make eval
 cat output/ampliacion_report.md
+
+# 7. Excelencia: evaluar agente LLM + servidor MCP de tshark (local Ollama o API en la nube)
+python3 scripts/eval_excelencia.py --models ollama:qwen2.5:3b
+# Comparativa completa con modelo en la nube (Gemini u OpenAI):
+# GEMINI_API_KEY="..." python3 scripts/eval_excelencia.py --models ollama:qwen2.5:3b gemini:gemini-3.5-flash-lite
+cat output/excelencia_report.md
 ```
 
 Para añadir nuevas capturas públicas de malware (sin ejecutar nunca binarios), sigue las instrucciones de [pcaps/malware/README.md](pcaps/malware/README.md) y vuelve a ejecutar `make extract`.

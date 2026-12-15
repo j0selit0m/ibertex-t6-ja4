@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help pki rules up down restart status logs check-net legit extract ech-quic replay eval clean
+.PHONY: help pki rules up down restart status logs check-net legit extract ech-quic replay eval excelencia clean
 
 help:
 	@echo "=================================================================="
@@ -20,6 +20,7 @@ help:
 	@echo "  make ech-quic   - Captura HTTP/3 QUIC, ECH real y prueba de evasión"
 	@echo "  make replay     - Reinyecta de forma segura los PCAPs de malware sobre span0"
 	@echo "  make eval       - Ejecuta benchmark completo Zeek vs Suricata (métricas TPR/FPR/latencia)"
+	@echo "  make excelencia - Evalúa el agente LLM conectado al servidor MCP de tshark"
 	@echo "  make logs       - Muestra logs recientes de los contenedores"
 	@echo "  make down       - Detiene y elimina contenedores y redes"
 	@echo "  make clean      - Limpia PCAPs generados y salidas temporales"
@@ -68,6 +69,9 @@ replay:
 
 eval:
 	@python3 scripts/benchmark_sensors.py
+
+excelencia:
+	@python3 scripts/eval_excelencia.py --models ollama:qwen2.5:3b
 
 clean:
 	@rm -rf pcaps/legit/*.pcap pcaps/ech_quic/*.pcap pcaps/replay/*.pcap output/zeek/* output/suricata/*

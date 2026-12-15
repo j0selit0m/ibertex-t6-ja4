@@ -5,6 +5,8 @@ output/*
 !output/summary_report.md
 !output/ampliacion_report.md
 !output/metrics_comparison.csv
+!output/excelencia_report.md
+!output/excelencia_metrics.csv
 pcaps/legit/*.pcap
 pcaps/malware/*.pcap
 pcaps/malware/*.pcapng
