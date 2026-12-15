@@ -62,7 +62,7 @@ echo "[fw-ibertex] Configurando puerto espejo virtual span0 (pre-NAT en LAN Sede
 #   3) Visibilidad de la IP interna real del host (ej. 192.168.50.99) en Zeek/Suricata
 ip link delete span0 2>/dev/null || true
 if ip link add span0 type dummy 2>/dev/null; then
-  ip link set span0 up promisc on
+  ip link set span0 mtu 9000 up promisc on
   for iface in "$IF_SEDE" "$IF_DELEG"; do
     [ -n "$iface" ] || continue
     tc qdisc del dev "$iface" clsact 2>/dev/null || true

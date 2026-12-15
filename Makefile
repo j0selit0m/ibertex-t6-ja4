@@ -1,34 +1,41 @@
 # Makefile · T6 Análisis de tráfico cifrado con JA4+ (Ibertex Logística)
-# Fase actual: Infraestructura base + Nivel Mínimo (extracciones tshark/FoxIO y base de huellas)
+# Incluye: Nivel Mínimo (extracciones tshark/FoxIO y ja4db.csv) + Ampliación (Zeek, Suricata 8, QUIC, ECH, replay y métricas)
 
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help pki up down restart status logs check-net legit extract clean-pcaps
+.PHONY: help pki rules up down restart status logs check-net legit extract ech-quic replay eval clean
 
 help:
 	@echo "=================================================================="
 	@echo " T6 · Análisis de tráfico cifrado con JA4+ (Ibertex Logística)"
 	@echo "=================================================================="
-	@echo "Comandos disponibles (Nivel Mínimo):"
-	@echo "  make up         - Genera PKI, construye imágenes y levanta el lab"
-	@echo "  make status     - Muestra estado de contenedores e interfaces SPAN"
-	@echo "  make check-net  - Verifica conectividad y filtrado iptables P7"
-	@echo "  make legit      - Genera tráfico cifrado legítimo + C2 sim y captura PCAPs"
-	@echo "  make extract    - Extrae JA4/JA4+/JA3 (legit + malware) y actualiza ja4db.csv"
-	@echo "  make logs       - Muestra logs de los contenedores"
+	@echo "Comandos disponibles (Nivel Mínimo + Ampliación):"
+	@echo "  make up         - Genera PKI, reglas Suricata, construye y levanta el lab"
+	@echo "  make status     - Muestra estado de contenedores e interfaz SPAN"
+	@echo "  make check-net  - Verifica conectividad, PAT, Caddy H3, ECH y sensores"
+	@echo "  make legit      - Genera tráfico cifrado legítimo + C2 sim en pcaps/legit/"
+	@echo "  make extract    - Extrae JA4/JA4+/JA3, cura ja4db.csv y genera summary_report.md"
+	@echo "  make rules      - Regenera reglas Suricata 8 desde fingerprints/ja4db.csv"
+	@echo "  make ech-quic   - Captura HTTP/3 QUIC, ECH real y prueba de evasión"
+	@echo "  make replay     - Reinyecta de forma segura los PCAPs de malware sobre span0"
+	@echo "  make eval       - Ejecuta benchmark completo Zeek vs Suricata (métricas TPR/FPR/latencia)"
+	@echo "  make logs       - Muestra logs recientes de los contenedores"
 	@echo "  make down       - Detiene y elimina contenedores y redes"
 	@echo "  make clean      - Limpia PCAPs generados y salidas temporales"
 
 pki:
 	@bash lab/pki/gen_certs.sh
 
-up: pki
-	@mkdir -p pcaps/legit pcaps/malware pcaps/ech_quic output
+rules:
+	@python3 scripts/gen_suricata_rules.py --db fingerprints/ja4db.csv --out lab/sensors/suricata/rules/ibertex-ja4.rules
+
+up: pki rules
+	@mkdir -p pcaps/legit pcaps/malware pcaps/ech_quic pcaps/replay output/zeek output/suricata
 	$(COMPOSE) up -d --build
 	@echo ""
-	@echo "[OK] Laboratorio Ibertex (Nivel Mínimo) levantado."
-	@echo "Siguiente paso: make check-net && make legit && make extract"
+	@echo "[OK] Laboratorio Ibertex (Nivel Mínimo + Ampliación) levantado."
+	@echo "Siguiente paso: make check-net && make eval"
 
 down:
 	$(COMPOSE) down --remove-orphans
@@ -53,6 +60,15 @@ legit:
 extract:
 	@python3 scripts/extract_ja4.py --legit-dir pcaps/legit --malware-dir pcaps/malware --db fingerprints/ja4db.csv --out output --lookup-foxio
 
+ech-quic:
+	@bash scripts/generate_ech_quic.sh
+
+replay:
+	@bash scripts/replay_malware.sh
+
+eval:
+	@python3 scripts/benchmark_sensors.py
+
 clean:
-	@rm -rf pcaps/legit/*.pcap output/*
-	@echo "[OK] Capturas legítimas y salidas temporales eliminadas."
+	@rm -rf pcaps/legit/*.pcap pcaps/ech_quic/*.pcap pcaps/replay/*.pcap output/zeek/* output/suricata/*
+	@echo "[OK] Capturas y logs temporales eliminados."

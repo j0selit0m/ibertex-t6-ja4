@@ -8,7 +8,7 @@ set -euo pipefail
 OUT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/out"
 mkdir -p "$OUT_DIR"
 
-if [ -f "$OUT_DIR/ibertex-ca.crt" ] && [ -f "$OUT_DIR/web.ibertex.local.crt" ] && [ -f "$OUT_DIR/ext.untrusted.local.crt" ]; then
+if [ -f "$OUT_DIR/ibertex-ca.crt" ] && [ -f "$OUT_DIR/web.ibertex.local.crt" ] && [ -f "$OUT_DIR/ext.untrusted.local.crt" ] && [ -f "$OUT_DIR/ech.untrusted.local.crt" ]; then
   echo "[PKI] Certificados ya presentes en $OUT_DIR (omitiendo regeneración)."
   exit 0
 fi
@@ -47,13 +47,25 @@ openssl x509 -req -in "$OUT_DIR/web.ibertex.local.csr" \
   -out "$OUT_DIR/web.ibertex.local.crt" -days 365 -extfile "$OUT_DIR/web.ext" \
   2>/dev/null
 
-echo "[PKI] Generando certificado AUTOFIRMADO para servidor externo (ext.untrusted.local)..."
-openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-  -keyout "$OUT_DIR/ext.untrusted.local.key" \
-  -out "$OUT_DIR/ext.untrusted.local.crt" \
-  -subj "/C=XX/O=UntrustedLab/OU=External/CN=ext.untrusted.local" \
-  -addext "subjectAltName=DNS:ext.untrusted.local,IP:203.0.113.10" \
-  2>/dev/null
+if [ ! -f "$OUT_DIR/ext.untrusted.local.crt" ]; then
+  echo "[PKI] Generando certificado AUTOFIRMADO para servidor externo (ext.untrusted.local)..."
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+    -keyout "$OUT_DIR/ext.untrusted.local.key" \
+    -out "$OUT_DIR/ext.untrusted.local.crt" \
+    -subj "/C=XX/O=UntrustedLab/OU=External/CN=ext.untrusted.local" \
+    -addext "subjectAltName=DNS:ext.untrusted.local,IP:203.0.113.10" \
+    2>/dev/null
+fi
+
+if [ ! -f "$OUT_DIR/ech.untrusted.local.crt" ]; then
+  echo "[PKI] Generando certificado para servidor externo ECH (cover.iber-cdn.local / c2-ech.untrusted.local)..."
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+    -keyout "$OUT_DIR/ech.untrusted.local.key" \
+    -out "$OUT_DIR/ech.untrusted.local.crt" \
+    -subj "/C=XX/O=UntrustedLab/OU=ECH/CN=cover.iber-cdn.local" \
+    -addext "subjectAltName=DNS:cover.iber-cdn.local,DNS:c2-ech.untrusted.local,DNS:ech.untrusted.local,IP:203.0.113.20" \
+    2>/dev/null
+fi
 
 rm -f "$OUT_DIR/web.ibertex.local.csr" "$OUT_DIR/web.ext" "$OUT_DIR/ibertex-ca.srl"
 chmod 644 "$OUT_DIR"/*.crt 2>/dev/null || true

@@ -118,11 +118,22 @@ Resumen de las evidencias obtenidas en `output/summary_report.md` y `fingerprint
 
 ---
 
-## 6. Próxima fase · Nivel Ampliación (pendiente de implementar)
+## 6. Fase Ampliación (implementada y verificada)
 
-1. **Zeek + FoxIO JA4** en `fw-ibertex` (`span0`): carga dinámica de `fingerprints/ja4db.csv` y alertas en tiempo real en `notice.log` (JA4 malicioso + correlación con certificado autofirmado).
-2. **Suricata 8 + JA4** en `fw-ibertex` (`span0`): generador automático de reglas `ja4.hash` (TLS + QUIC) y eventos en `eve.json`.
-3. **Reinyección segura (`tcprewrite` + `tcpreplay`)** de los PCAPs públicos de malware sobre `span0` con direcciones de Ibertex.
-4. **Retos de QUIC y ECH + prueba de evasión:** despliegue de `caddy-h3` (`192.168.20.12`, HTTP/3 sobre QUIC UDP/443), capturas `q13d...`, análisis de ECH y evasión alterando *cipher suites*.
-5. **Métricas automáticas:** TPR, FPR, tasa de evasión, latencia de alerta, consumo CPU/RAM y comparativa Zeek vs Suricata.
-6. **Entrega final:** memoria (≤ 15 páginas) y vídeo de demostración (≤ 5 minutos).
+Resumen de la infraestructura y evidencias obtenidas en `output/ampliacion_report.md` y `output/metrics_comparison.csv`:
+
+1. **Zeek 7.2 + FoxIO JA4 (`zeek-sensor`)** sobre `span0`: carga dinámica de `fingerprints/ja4db.csv` vía Input Framework (`ibertex-ja4.zeek`) y emisión en tiempo real en `notice.log` (`JA4_Malware_Match`, `JA4_Anomalous_Match`, `JA4_SelfSigned_External`, `JA4_QUIC_Observed`).
+2. **Suricata 8.0.9 (`suricata-sensor`)** sobre `span0`: generación automática de reglas `ja4.hash` (`scripts/gen_suricata_rules.py` → `ibertex-ja4.rules`) para TLS y QUIC, con eventos en `output/suricata/eve.json`.
+3. **Reinyección ética y segura (`scripts/rewrite_pcap_ip.py` + `tcpreplay`)**: reescritura de la IP del host infectado en los PCAPs públicos hacia `192.168.50.99` (`intruso`) preservando `ip.len` en tramas Ethernet de 60 B (evitando el bug de `tcprewrite --fixcsum`) y con `span0` en MTU 9000.
+4. **QUIC/HTTP3 (`caddy-h3`, `192.168.20.12`), ECH real (`ext-ech`, `203.0.113.20`) y evasión (`scripts/generate_ech_quic.sh`)**:
+   - **QUIC:** ambos sensores extraen `q13d0312h3_55b375c5d22e_178839b6cec1` sobre UDP/443.
+   - **ECH (Go 1.24):** oculta el SNI real (`c2-ech.untrusted.local`) tras `cover.iber-cdn.local` con extensión `0xfe0d`; deja ciegos a filtros SNI, aunque sigue calculándose JA4 externo.
+   - **Evasión:** mutar *cipher suites* (`tls12-alt` frente a `tls12-reduced`) evade al 100% las firmas exactas `ja4.hash` en Suricata, mientras que Zeek mitiga parcialmente la evasión en TLS ≤ 1.2 correlacionando certificados autofirmados externos.
+5. **Métricas comparativas (`make eval`):**
+   - **Zeek 7.2 + FoxIO:** TPR **25/25 (100.0%)**, FPR **0/56 (0.00%)**, latencia mediana **0.19 s**, RAM **102.6 MiB**, CPU **0.24%**.
+   - **Suricata 8.0.9:** TPR **20/25 (80.0%)**, FPR **0/56 (0.00%)**, latencia mediana **0.19 s**, RAM **47.88 MiB**, CPU **0.73%**. Los 5 flujos no alertados corresponden a AsyncRAT TLS 1.0 (`t10i...`) sin extensión `signature_algorithms`, donde Suricata añade un `_` final al calcular la parte `c` (`1a3805c3aa63` vs `950472255fe9` de FoxIO).
+
+## 7. Próxima fase · Nivel Excelencia y entrega final
+
+1. **Excelencia (opcional):** conectar un LLM a `tshark` (p. ej. mediante un servidor MCP para Wireshark) para analizar capturas y validar tasa de acierto, errores y alucinaciones frente a los datos reales.
+2. **Entrega final:** memoria (≤ 15 páginas) y vídeo de demostración (≤ 5 minutos).

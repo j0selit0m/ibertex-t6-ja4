@@ -1,0 +1,11 @@
+{
+	auto_https off
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+h3.ibertex.local:443, 192.168.20.12:443 {
+	tls /etc/ssl/certs/ibertex-web.crt /etc/ssl/private/ibertex-web.key
+	respond "Ibertex Logistica DMZ - Caddy HTTP/3 QUIC OK (192.168.20.12)" 200
+}

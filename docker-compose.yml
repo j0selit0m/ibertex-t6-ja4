@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   # =========================================================================
-  # CPD / DMZ Frontend (192.168.20.0/24) · Apache HTTPS (TLS 1.2 y TLS 1.3)
+  # CPD / DMZ Frontend (192.168.20.0/24) · Apache HTTPS + Caddy HTTP/3 QUIC
   # =========================================================================
   apache-tls:
     build:
@@ -62,8 +62,27 @@ services:
       - fw-ibertex
     restart: unless-stopped
 
+  caddy-h3:
+    build:
+      context: ./lab/servers/caddy-h3
+    container_name: ibertex-caddy-h3
+    hostname: h3.ibertex.local
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=192.168.20.254
+    volumes:
+      - ./lab/pki/out/web.ibertex.local.crt:/etc/ssl/certs/ibertex-web.crt:ro
+      - ./lab/pki/out/web.ibertex.local.key:/etc/ssl/private/ibertex-web.key:ro
+    networks:
+      dmz_cpd:
+        ipv4_address: 192.168.20.12
+    depends_on:
+      - fw-ibertex
+    restart: unless-stopped
+
   # =========================================================================
-  # Exterior simulado (203.0.113.0/24) · Servidor HTTPS con cert autofirmado
+  # Exterior simulado (203.0.113.0/24) · HTTPS autofirmado + Servidor ECH
   # =========================================================================
   ext-https:
     build:
@@ -80,6 +99,28 @@ services:
     networks:
       internet_sim:
         ipv4_address: 203.0.113.10
+    depends_on:
+      - fw-ibertex
+    restart: unless-stopped
+
+  ext-ech:
+    build:
+      context: ./lab/servers/ext-ech
+    container_name: ibertex-ext-ech
+    hostname: ech.untrusted.local
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - GW_IP=203.0.113.254
+      - ECH_PUBLIC_NAME=cover.iber-cdn.local
+      - ECH_CONFIG_OUT=/pki/echconfig.bin
+    volumes:
+      - ./lab/pki/out/ech.untrusted.local.crt:/certs/server.crt:ro
+      - ./lab/pki/out/ech.untrusted.local.key:/certs/server.key:ro
+      - ./lab/pki/out:/pki
+    networks:
+      internet_sim:
+        ipv4_address: 203.0.113.20
     depends_on:
       - fw-ibertex
     restart: unless-stopped
@@ -105,6 +146,7 @@ services:
       - "ext.untrusted.local:203.0.113.10"
     volumes:
       - ./lab/pki/out/ibertex-ca.crt:/usr/local/share/ca-certificates/ibertex-ca.crt:ro
+      - ./lab/pki/out:/usr/local/share/pki:ro
     networks:
       sede_central:
         ipv4_address: 192.168.50.10
@@ -130,8 +172,10 @@ services:
       - "sede1.ibertex.local:192.168.20.10"
       - "h3.ibertex.local:192.168.20.12"
       - "ext.untrusted.local:203.0.113.10"
+      - "ech.untrusted.local:203.0.113.20"
     volumes:
       - ./lab/pki/out/ibertex-ca.crt:/usr/local/share/ca-certificates/ibertex-ca.crt:ro
+      - ./lab/pki/out:/usr/local/share/pki:ro
       - ./pcaps:/pcaps:ro
     networks:
       sede_central:
@@ -168,6 +212,39 @@ services:
     depends_on:
       - fw-ibertex
       - apache-tls
+    restart: unless-stopped
+
+  # =========================================================================
+  # Sensores NDR/IDS en tiempo real sobre el puerto espejo span0 (Ampliación)
+  # =========================================================================
+  zeek-sensor:
+    build:
+      context: ./lab/sensors/zeek
+    container_name: ibertex-zeek
+    network_mode: "service:fw-ibertex"
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ./fingerprints/ja4db.csv:/fingerprints/ja4db.csv:ro
+      - ./output/zeek:/logs/zeek
+    depends_on:
+      - fw-ibertex
+    restart: unless-stopped
+
+  suricata-sensor:
+    build:
+      context: ./lab/sensors/suricata
+    container_name: ibertex-suricata
+    network_mode: "service:fw-ibertex"
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ./lab/sensors/suricata/rules:/etc/suricata/rules:ro
+      - ./output/suricata:/var/log/suricata
+    depends_on:
+      - fw-ibertex
     restart: unless-stopped
 
 # ===========================================================================

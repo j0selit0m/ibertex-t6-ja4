@@ -16,13 +16,19 @@ Vagrant.configure("2") do |config|
   config.vm.boot_timeout = 600
 
   # Carpeta compartida con permisos abiertos para logs y capturas desde Docker
-  config.vm.synced_folder ".", "/vagrant",
-    mount_options: ["dmode=775", "fmode=664"]
+  config.vm.synced_folder ".", "/vagrant"
 
-  config.vm.provider "virtualbox" do |vb|
+  config.vm.provider "virtualbox" do |vb, override|
     vb.memory = 8192
     vb.cpus   = 4
     vb.customize ["modifyvm", :id, "--ioapic", "on"]
+    override.vm.synced_folder ".", "/vagrant",
+      mount_options: ["dmode=775", "fmode=664"]
+  end
+
+  config.vm.provider "vmware_desktop" do |v|
+    v.vmx["memsize"] = "6144"
+    v.vmx["numvcpus"] = "4"
   end
 
   # Aprovisionamiento base (se ejecuta en la creación inicial o con `vagrant provision`)

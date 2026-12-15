@@ -1,0 +1,12 @@
+# Reglas Suricata 8 generadas automáticamente desde fingerprints/ja4db.csv
+# NO editar manualmente: regenerar con `make rules`.
+
+alert tls any any -> any any (msg:"IBERTEX JA4 Malware [asyncrat] (t10i060500_4dc025c38c38_950472255fe9)"; flow:to_server; ja4.hash; content:"t10i060500_4dc025c38c38_950472255fe9"; bsize:36; classtype:trojan-activity; sid:9000001; rev:1;)
+alert tls any any -> any any (msg:"IBERTEX JA4 Perfil Anomalo [custom_tls_ext] (t12d030700_0f9cd282b7f5_e7e480e5a997)"; flow:to_server; ja4.hash; content:"t12d030700_0f9cd282b7f5_e7e480e5a997"; bsize:36; classtype:policy-violation; sid:9000002; rev:1;)
+alert tls any any -> any any (msg:"IBERTEX JA4 Malware [asyncrat] (t13d201000_2b729b4bf6f3_29829a46703f)"; flow:to_server; ja4.hash; content:"t13d201000_2b729b4bf6f3_29829a46703f"; bsize:36; classtype:trojan-activity; sid:9000003; rev:1;)
+alert tls any any -> any any (msg:"IBERTEX JA4 Malware [asyncrat+cobaltstrike] (t13d201100_2b729b4bf6f3_9e7b989ebec8)"; flow:to_server; ja4.hash; content:"t13d201100_2b729b4bf6f3_9e7b989ebec8"; bsize:36; classtype:trojan-activity; sid:9000004; rev:1;)
+alert tls any any -> any any (msg:"IBERTEX JA4 Malware [lumma] (t13d201200_2b729b4bf6f3_e24568c0d440)"; flow:to_server; ja4.hash; content:"t13d201200_2b729b4bf6f3_e24568c0d440"; bsize:36; classtype:trojan-activity; sid:9000005; rev:1;)
+alert tls any any -> any any (msg:"IBERTEX JA4 Malware [lumma] (t13i140900_cbb2034c60b8_e7c285222651)"; flow:to_server; ja4.hash; content:"t13i140900_cbb2034c60b8_e7c285222651"; bsize:36; classtype:trojan-activity; sid:9000006; rev:1;)
+
+# Observabilidad QUIC / HTTP3 sobre UDP/443 (JA4 comienza por 'q')
+alert quic any any -> any any (msg:"IBERTEX QUIC/HTTP3 Cliente Detectado (JA4 q*)"; flow:to_server; ja4.hash; content:"q"; depth:1; sid:9000501; rev:1;)
