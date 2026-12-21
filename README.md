@@ -13,7 +13,7 @@ Repositorio del Trabajo 6 del Módulo 2 (*Seguridad en Redes de Datos*, Máster 
 Topic6/
 ├── Vagrantfile            # 1 comando (`vagrant up`): VM Ubuntu 24.04 (VirtualBox o VMware)
 ├── docker-compose.yml     # Escenario Ibertex aislado (4 redes P7 + nodos + Caddy H3 + ECH + Zeek + Suricata)
-├── Makefile               # Comandos rápidos (up, check-net, legit, extract, ech-quic, replay, eval, excelencia, down)
+├── Makefile               # Comandos rápidos (up, check-net, trim-pcaps, legit, extract, rules, ech-quic, replay, eval, excelencia, clean, down)
 ├── README.md              # Esta guía rápida de despliegue
 ├── docs/                  # GUIA_PROYECTO.md (guía técnica completa del proyecto)
 ├── referencias/           # PDFs del módulo (catálogo, P5, P6, P7 y resumen)
@@ -22,7 +22,7 @@ Topic6/
 ├── mcp_tshark/            # Servidor MCP JSON-RPC 2.0 sobre stdio conectado a tshark y ja4db.csv
 ├── scripts/               # Scripts de red, tráfico, extracción JA4+, replay, benchmark y evaluación LLM
 ├── fingerprints/          # ja4db.csv (base de huellas curada)
-├── pcaps/                 # legit/ (lab), malware/ (PCAPs públicos pasivos), ech_quic/, replay/
+├── pcaps/                 # legit/ (lab), malware/ (10 PCAPs públicos recortados a handshakes TLS, 4,58 MB), ech_quic/, replay/
 └── output/                # summary_report.md, ampliacion_report.md, excelencia_report.md, CSVs y logs
 ```
 
@@ -58,9 +58,9 @@ make up
 
 ---
 
-## Comandos de verificación (Nivel Mínimo)
+## Comandos de verificación (Nivel Mínimo, Ampliación y Excelencia)
 
-Dentro de la VM (`cd /vagrant`):
+Dentro de la VM (`cd /vagrant`). Si quieres validar todo rápidamente tras un `git clone` limpio, basta con ejecutar `make check-net && make eval` (`make eval` genera automáticamente `pcaps/legit/`, `extracted_flows.csv`, reglas y `pcaps/ech_quic/` si aún no existen):
 
 ```bash
 # 1. Ver estado de contenedores e interfaz espejo span0
@@ -92,7 +92,7 @@ python3 scripts/eval_excelencia.py --models ollama:qwen2.5:3b
 cat output/excelencia_report.md
 ```
 
-Para añadir nuevas capturas públicas de malware (sin ejecutar nunca binarios), sigue las instrucciones de [pcaps/malware/README.md](pcaps/malware/README.md) y vuelve a ejecutar `make extract`.
+Para añadir nuevas capturas públicas de malware (sin ejecutar nunca binarios), deposita el PCAP completo en `pcaps/malware_og/` siguiendo [pcaps/malware/README.md](pcaps/malware/README.md) y ejecuta `make trim-pcaps && make extract && make rules && make eval`.
 
 ---
 

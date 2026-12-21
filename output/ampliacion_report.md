@@ -1,8 +1,8 @@
 # Informe de Ampliación · Detección en tiempo real con Zeek y Suricata, QUIC, ECH y Evasión (Ibertex T6)
 
-- **Fecha de ejecución:** 2026-12-21 09:48 UTC
+- **Fecha de ejecución:** 2026-12-21 11:42 UTC
 - **Interfaz monitorizada:** `span0` en `fw-ibertex` (puerto espejo virtual pre-NAT)
-- **Eventos observados:** Zeek `ssl.log`=865 / `notice.log`=432 · Suricata `tls`=761 / `quic`=22 / `alert`=152
+- **Eventos observados:** Zeek `ssl.log`=811 / `notice.log`=432 · Suricata `tls`=760 / `quic`=20 / `alert`=152
 
 ## 1. Comparativa de detección en tiempo real: Zeek vs Suricata 8
 
@@ -10,30 +10,30 @@
 |---|---:|---:|---|
 | **TPR (flujos `malware` detectados)** | 157/157 (100.0%) | 146/157 (93.0%) | Reinyección de 10 familias (asyncrat, cobaltstrike, darkgate, icedid, latrodectus, lumma, pikabot, qakbot, sectoprat, socgholish) |
 | **FPR (falsas alarmas legit + `os_background`)** | 0/168 (0.00%) | 0/168 (0.00%) | Base curada excluyendo telemetría Windows |
-| **Latencia mediana de alerta** | 0.57 s | 0.56 s | Desde `tcpreplay` hasta log de alerta |
-| **Consumo CPU (reposo/post-carga)** | 0.62% | 2.72% | `docker stats --no-stream` |
-| **Consumo RAM** | 108.6MiB / 7.753GiB | 51.51MiB / 7.753GiB | Mismo nodo `fw-ibertex` |
+| **Latencia mediana de alerta** | 0.52 s | 0.54 s | Desde `tcpreplay` hasta log de alerta |
+| **Consumo CPU (reposo/post-carga)** | 2.10% | 2.67% | `docker stats --no-stream` |
+| **Consumo RAM** | 122.2MiB / 7.753GiB | 51.74MiB / 7.753GiB | Mismo nodo `fw-ibertex` |
 
 ### Desglose por familia de malware (reinyección controlada)
 
 | Captura PCAP | Flujos `malware` esperados | Ruido `os_background` | Alertas Zeek (`JA4_Malware_Match`) | Alertas Suricata (`JA4 Malware`) | Latencia Zeek | Latencia Suricata |
 |---|---:|---:|---:|---:|---:|---:|
-| `asyncrat.pcap` | 6 | 2 | 6 | 1 | 0.58 s | 0.59 s |
+| `asyncrat.pcap` | 6 | 2 | 6 | 1 | 0.52 s | 0.53 s |
 | `cobaltstrike.pcap` | 0 | 25 | 0 | 0 | — | — |
-| `darkgate.pcap` | 1 | 4 | 1 | 1 | 0.57 s | 0.57 s |
+| `darkgate.pcap` | 1 | 4 | 1 | 1 | 0.51 s | 0.51 s |
 | `icedid.pcap` | 0 | 0 | 0 | 0 | — | — |
 | `latrodectus.pcap` | 0 | 21 | 0 | 0 | — | — |
-| `lumma.pcap` | 8 | 0 | 8 | 8 | 0.54 s | 0.54 s |
-| `pikabot.pcap` | 75 | 0 | 75 | 75 | 0.49 s | 0.49 s |
-| `qakbot.pcap` | 51 | 88 | 51 | 51 | 0.61 s | 0.61 s |
-| `sectoprat.pcap` | 10 | 0 | 10 | 10 | 0.53 s | 0.53 s |
-| `socgholish.pcap` | 6 | 0 | 6 | 0 | 0.60 s | — |
+| `lumma.pcap` | 8 | 0 | 8 | 8 | 0.56 s | 0.56 s |
+| `pikabot.pcap` | 75 | 0 | 75 | 75 | 0.52 s | 0.52 s |
+| `qakbot.pcap` | 51 | 88 | 51 | 51 | 0.56 s | 0.56 s |
+| `sectoprat.pcap` | 10 | 0 | 10 | 10 | 0.60 s | 0.60 s |
+| `socgholish.pcap` | 6 | 0 | 6 | 0 | 0.52 s | — |
 
 > **Hallazgo técnico de interoperabilidad en TLS 1.0 sin extensión `13` (`signature_algorithms`, p. ej. AsyncRAT puerto 3232 y SocGholish puerto 25658):** Zeek (plugin oficial FoxIO) alcanza **157/157 (100.0%)** frente a **146/157 (93.0%)** en Suricata 8.0.9. Al inspeccionar `eve.json`, cuando falta la extensión `signature_algorithms` (típico en TLS 1.0), Suricata 8 añade un guion bajo final antes del SHA-256 de la parte `c` (p. ej. en AsyncRAT `sha256("000a,000b,0017,0023,ff01_")[:12] == 1a3805c3aa63` frente a `sha256("000a,000b,0017,0023,ff01")[:12] == 950472255fe9` en FoxIO/`tshark`/`ja4db.csv`). Este matiz de interoperabilidad explica la brecha de TPR entre ambos motores y subraya la necesidad de validar reglas cruzadas antes de desplegar en producción.
 
 ## 2. Detección sobre QUIC / HTTP3 (`caddy-h3`, `192.168.20.12:443`)
 
-- **Eventos QUIC registrados en Suricata (`eve.json` `quic`):** 22 · Alertas `QUIC/HTTP3`: 3
+- **Eventos QUIC registrados en Suricata (`eve.json` `quic`):** 20 · Alertas `QUIC/HTTP3`: 3
 - **Eventos QUIC observados en Zeek (`JA4_QUIC_Observed`):** 3 (huella oficial `q13d0312h3_55b375c5d22e_178839b6cec1` en ambos sensores)
 
 | Origen | Destino | Puerto | SNI | Huella JA4 (QUIC) |
