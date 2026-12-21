@@ -96,6 +96,18 @@ Para añadir nuevas capturas públicas de malware (sin ejecutar nunca binarios),
 
 ---
 
+## Resumen de resultados verificados
+
+| Nivel | Métrica principal | Resultado | Informe |
+|---|---|---|---|
+| **Mínimo** | Flujos / entradas curadas / JA4 únicos | 919 / 62 / 33 (Chromium `10 → 1`, Latrodectus `66 → 9`, Qakbot `49 → 10`) | [output/summary_report.md](output/summary_report.md) |
+| **Ampliación** | Zeek 7.2 + FoxIO vs Suricata 8.0.9 (10 familias) | TPR `157/157 (100 %)` vs `146/157 (93 %)` · FPR `0/168 (0,00 %)` | [output/ampliacion_report.md](output/ampliacion_report.md) |
+| **Ampliación** | QUIC HTTP/3, ECH real (Go 1.24) y evasión | QUIC `3/3` · ECH `0xfe0d` oculta SNI · `tls12-alt` evade `100 %` firma exacta | [output/ampliacion_report.md](output/ampliacion_report.md) |
+| **Excelencia** | `ollama:qwen2.5:3b` (baseline → MCP) | `7/10` (`96,2 %` aluc.) → `8/10` (`13,1 %` aluc., `$0,00` API) | [output/excelencia_report.md](output/excelencia_report.md) |
+| **Excelencia** | `gemini-3.5-flash-lite` (baseline → MCP) | `9/10` (`90,7 %` aluc.) → `9/10` (`0,0 %` aluc., `0/111`, ≈ `$0,0792 USD`) | [output/excelencia_report.md](output/excelencia_report.md) |
+
+---
+
 ## Apagado limpio
 
 ```bash
