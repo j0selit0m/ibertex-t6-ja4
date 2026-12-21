@@ -40,7 +40,7 @@ echo "================================================================"
 # 1. HTTP/3 sobre QUIC (UDP/443) con Chromium hacia caddy-h3 (192.168.20.12)
 capture_flow "01_quic_h3" bash -c '
   for i in 1 2 3; do
-    docker compose exec -T clients-sede chromium \
+    docker compose exec -T clients-sede timeout 15 chromium \
       --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
       --enable-quic --origin-to-force-quic-on=h3.ibertex.local:443 \
       --ignore-certificate-errors --user-data-dir="/tmp/chr_h3_${i}" \

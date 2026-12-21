@@ -8,12 +8,12 @@ output/*
 !output/excelencia_report.md
 !output/excelencia_metrics.csv
 pcaps/legit/*.pcap
-pcaps/malware/*.pcap
+pcaps/malware_og/
 pcaps/malware/*.pcapng
-pcaps/malware/*.zip
 pcaps/ech_quic/*.pcap
 pcaps/ech_quic/*.pcapng
 pcaps/replay/
+*.zip
 __pycache__/
 *.pyc
 .DS_Store

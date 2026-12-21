@@ -6,7 +6,7 @@ Ejecuta un experimento controlado de extremo a extremo sobre `span0`:
   2. Asegura las capturas de `pcaps/ech_quic/` y `pcaps/replay/`.
   3. Reproduce por fases sobre `span0`:
        - Fase 1 (Legítimo + QUIC): `pcaps/legit/01..06*.pcap` + `pcaps/ech_quic/01_quic_h3.pcap` -> mide FPR y detección QUIC.
-       - Fase 2 (Malware real por familia): `asyncrat.pcap`, `cobaltstrike.pcap`, `lumma.pcap` -> mide TPR, FPR en os_background y latencia.
+       - Fase 2 (Malware real por familia): todos los `*.pcap` en `pcaps/replay/` -> mide TPR, FPR en os_background y latencia.
        - Fase 3 (Evasión y ECH): `03_evasion_ciphers.pcap` y `02_ech_real.pcap` -> mide tasa de evasión e impacto de ECH.
   4. Recoge consumo real de CPU y RAM (`docker stats --no-stream`).
   5. Genera `output/ampliacion_report.md` y `output/metrics_comparison.csv`.
@@ -65,7 +65,7 @@ def wait_sensors_ready(timeout: int = 45) -> None:
 
 
 def reset_sensors_clean() -> None:
-    print("[1/5] Reiniciando sensores Zeek y Suricata con logs limpios...")
+    print("[2/5] Reiniciando sensores Zeek y Suricata con logs limpios...")
     run(["docker", "compose", "stop", "zeek-sensor", "suricata-sensor"], check=False)
     ZEEK_DIR.mkdir(parents=True, exist_ok=True)
     SURICATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,7 +80,15 @@ def reset_sensors_clean() -> None:
 
 
 def prepare_pcaps() -> None:
-    print("[2/5] Verificando capturas QUIC/ECH/evasión y PCAPs reescritos para replay...")
+    print("[1/5] Verificando capturas base, QUIC/ECH/evasión y PCAPs reescritos para replay...")
+    legit_dir = ROOT / "pcaps" / "legit"
+    if len(list(legit_dir.glob("0[1-7]_*.pcap"))) < 7:
+        run(["bash", "scripts/generate_legit.sh"], capture=False)
+
+    if not (OUTPUT_DIR / "extracted_flows.csv").is_file():
+        run(["make", "extract"], capture=False)
+        run(["make", "rules"], capture=False)
+
     ech_dir = ROOT / "pcaps" / "ech_quic"
     if not (ech_dir / "01_quic_h3.pcap").is_file() or not (ech_dir / "02_ech_real.pcap").is_file():
         run(["bash", "scripts/generate_ech_quic.sh"], capture=False)
@@ -91,6 +99,8 @@ def prepare_pcaps() -> None:
 
     for src in sorted((ROOT / "pcaps" / "malware").glob("*.pcap")):
         dst = replay_dir / src.name
+        if dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime and dst.stat().st_size > 0:
+            continue
         orig_ip = run(
             ["tshark", "-r", str(src), "-Y", "tls.handshake.type==1", "-T", "fields", "-e", "ip.src"],
             check=False,
@@ -212,8 +222,8 @@ def collect_docker_stats() -> Dict[str, dict]:
 
 
 def main():
-    reset_sensors_clean()
     prepare_pcaps()
+    reset_sensors_clean()
     gt = load_ground_truth()
 
     # Contadores de ventanas temporales para atribuir alertas por fase
@@ -228,10 +238,9 @@ def main():
     time.sleep(5.5)
     phase_windows["legit_quic"] = (t_start - 0.5, time.time())
 
-    # Fase 2: malware real por familia
-    for m_name in ("asyncrat.pcap", "cobaltstrike.pcap", "lumma.pcap"):
-        if not (ROOT / "pcaps" / "replay" / m_name).is_file():
-            continue
+    # Fase 2: malware real por familia (descubrimiento dinámico de todos los PCAPs en pcaps/replay/)
+    malware_pcaps = sorted(p.name for p in (ROOT / "pcaps" / "replay").glob("*.pcap"))
+    for m_name in malware_pcaps:
         t0 = replay_on_span0(f"/pcaps/replay/{m_name}", mbps=10)
         time.sleep(3.5)
         phase_windows[m_name] = (t0 - 0.2, time.time())
@@ -291,7 +300,7 @@ def main():
         }
 
     legit_res = eval_phase("legit_quic")
-    malware_results = {m: eval_phase(m) for m in ("asyncrat.pcap", "cobaltstrike.pcap", "lumma.pcap") if m in phase_windows}
+    malware_results = {m: eval_phase(m) for m in malware_pcaps if m in phase_windows}
     evasion_res = eval_phase("evasion")
     ech_res = eval_phase("ech")
 
@@ -348,7 +357,7 @@ def main():
         "",
         "| Métrica | Zeek 7.2 + FoxIO JA4 | Suricata 8.0 (`ja4.hash`) | Notas |",
         "|---|---:|---:|---|",
-        f"| **TPR (flujos `malware` detectados)** | {z_tp}/{total_mal_expected} ({z_tpr:.1f}%) | {s_tp}/{total_mal_expected} ({s_tpr:.1f}%) | Reinyección de `asyncrat`, `cobaltstrike` y `lumma` |",
+        f"| **TPR (flujos `malware` detectados)** | {z_tp}/{total_mal_expected} ({z_tpr:.1f}%) | {s_tp}/{total_mal_expected} ({s_tpr:.1f}%) | Reinyección de {len(malware_results)} familias ({', '.join(p.replace('.pcap', '') for p in malware_results)}) |",
         f"| **FPR (falsas alarmas legit + `os_background`)** | {z_fp_legit}/{total_legit_flows + total_os_bg} ({z_fpr:.2f}%) | {s_fp_legit}/{total_legit_flows + total_os_bg} ({s_fpr:.2f}%) | Base curada excluyendo telemetría Windows |",
         f"| **Latencia mediana de alerta** | {f'{statistics.median(z_lats):.2f} s' if z_lats else '—'} | {f'{statistics.median(s_lats):.2f} s' if s_lats else '—'} | Desde `tcpreplay` hasta log de alerta |",
         f"| **Consumo CPU (reposo/post-carga)** | {stats.get('ibertex-zeek', {}).get('cpu', '—')} | {stats.get('ibertex-suricata', {}).get('cpu', '—')} | `docker stats --no-stream` |",
@@ -368,7 +377,7 @@ def main():
 
     lines.extend([
         "",
-        "> **Hallazgo técnico en AsyncRAT (TLS 1.0, puerto 3232):** Zeek (plugin oficial FoxIO) detecta **7/7 (100%)** mientras que Suricata 8.0.9 detecta **2/7** (solo los flujos TLS 1.3). Al inspeccionar `eve.json`, Suricata calcula `t10i060500_4dc025c38c38_1a3805c3aa63` frente al `..._950472255fe9` de FoxIO/`tshark`/`ja4db.csv`: cuando falta la extensión `13` (`signature_algorithms`, típico en TLS 1.0), Suricata 8 añade un guion bajo final antes del SHA-256 (`sha256(\"000a,000b,0017,0023,ff01_\")[:12] == 1a3805c3aa63` vs `sha256(\"000a,000b,0017,0023,ff01\")[:12] == 950472255fe9` en FoxIO). Este matiz de interoperabilidad explica la diferencia de TPR (100% vs 80%) y demuestra la importancia de validar reglas cruzadas entre motores.",
+        f"> **Hallazgo técnico de interoperabilidad en TLS 1.0 sin extensión `13` (`signature_algorithms`, p. ej. AsyncRAT puerto 3232 y SocGholish puerto 25658):** Zeek (plugin oficial FoxIO) alcanza **{z_tp}/{total_mal_expected} ({z_tpr:.1f}%)** frente a **{s_tp}/{total_mal_expected} ({s_tpr:.1f}%)** en Suricata 8.0.9. Al inspeccionar `eve.json`, cuando falta la extensión `signature_algorithms` (típico en TLS 1.0), Suricata 8 añade un guion bajo final antes del SHA-256 de la parte `c` (p. ej. en AsyncRAT `sha256(\"000a,000b,0017,0023,ff01_\")[:12] == 1a3805c3aa63` frente a `sha256(\"000a,000b,0017,0023,ff01\")[:12] == 950472255fe9` en FoxIO/`tshark`/`ja4db.csv`). Este matiz de interoperabilidad explica la brecha de TPR entre ambos motores y subraya la necesidad de validar reglas cruzadas antes de desplegar en producción.",
         "",
         "## 2. Detección sobre QUIC / HTTP3 (`caddy-h3`, `192.168.20.12:443`)",
         "",

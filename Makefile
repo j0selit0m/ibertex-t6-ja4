@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: help pki rules up down restart status logs check-net legit extract ech-quic replay eval excelencia clean
+.PHONY: help pki rules up down restart status logs check-net trim-pcaps legit extract ech-quic replay eval excelencia clean
 
 help:
 	@echo "=================================================================="
@@ -14,6 +14,7 @@ help:
 	@echo "  make up         - Genera PKI, reglas Suricata, construye y levanta el lab"
 	@echo "  make status     - Muestra estado de contenedores e interfaz SPAN"
 	@echo "  make check-net  - Verifica conectividad, PAT, Caddy H3, ECH y sensores"
+	@echo "  make trim-pcaps - Recorta pcaps/malware_og/ a solo handshakes TLS en pcaps/malware/"
 	@echo "  make legit      - Genera tráfico cifrado legítimo + C2 sim en pcaps/legit/"
 	@echo "  make extract    - Extrae JA4/JA4+/JA3, cura ja4db.csv y genera summary_report.md"
 	@echo "  make rules      - Regenera reglas Suricata 8 desde fingerprints/ja4db.csv"
@@ -55,6 +56,9 @@ logs:
 check-net:
 	@bash scripts/check_network.sh
 
+trim-pcaps:
+	@python3 scripts/trim_malware_pcaps.py --src-dir pcaps/malware_og --dst-dir pcaps/malware
+
 legit:
 	@bash scripts/generate_legit.sh
 
@@ -74,5 +78,6 @@ excelencia:
 	@python3 scripts/eval_excelencia.py --models ollama:qwen2.5:3b
 
 clean:
+	@$(COMPOSE) stop zeek-sensor suricata-sensor >/dev/null 2>&1 || true
 	@rm -rf pcaps/legit/*.pcap pcaps/ech_quic/*.pcap pcaps/replay/*.pcap output/zeek/* output/suricata/*
-	@echo "[OK] Capturas y logs temporales eliminados."
+	@echo "[OK] Capturas y logs temporales eliminados (ejecuta 'make up' si necesitas levantar de nuevo los sensores)."

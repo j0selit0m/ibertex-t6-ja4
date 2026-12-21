@@ -80,7 +80,7 @@ capture_flow "05_openssl_sclient_sede" bash -c '
 # 6. Chromium headless (5 ejecuciones independientes para demostrar aleatorización JA3 vs estabilidad JA4)
 capture_flow "06_chromium_sede" bash -c '
   for i in 1 2 3 4 5; do
-    docker compose exec -T clients-sede chromium \
+    docker compose exec -T clients-sede timeout 15 chromium \
       --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
       --ignore-certificate-errors --user-data-dir="/tmp/chr_${i}" \
       --dump-dom https://web.ibertex.local >/dev/null 2>&1 || true
